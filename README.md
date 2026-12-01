@@ -1,11 +1,9 @@
 # dsh-enhance
 
-One filter in front of every message: turn a task into a task order, keep the original verbatim, never block a request.
+One filter before every message: rewrites a task into a task order, keeps the original, never blocks a send.
 
-Extracted from Evolution Engine, where it did not belong.
-
-- **EN switch** next to the composer: on rewrites every message (`strengthenMode: all`), off leaves them untouched.
-- Failure or timeout passes the original through untouched — it can never block a send.
-- Config: `chain` (providers), `strengthenTimeoutMs`, `strengthenMaxChars`.
+- **EN switch**: on = rewrite everything (`strengthenMode: all`), off = untouched.
+- Failure or timeout passes the original through.
+- Config: `chain`, `strengthenTimeoutMs`, `strengthenMaxChars`.
 
 Tests: `node --test test/*.test.mjs`
