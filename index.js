@@ -7,6 +7,9 @@
  * habit, and one broken render could take a whole turn down.
  */
 import Schema from '@deepseek-ai/schemastery'
+import { appendFileSync, mkdirSync } from 'node:fs'
+import { homedir } from 'node:os'
+import path from 'node:path'
 
 import { buildStrengthenRequest, cleanStrengthened, composeMessage, isCompleteTaskOrder, shouldStrengthen } from './src/strengthen.js'
 
@@ -14,6 +17,9 @@ const DEFAULT_CHAIN = [
   { provider: 'siliconflow', model: 'deepseek-ai/DeepSeek-V4.1-Flash', reasoningEffort: 'low' },
   { provider: 'deepseek-account', model: 'deepseek-flash' },
 ]
+
+// Cordis will not hand out `ctx.llm` unless the plugin declares it.
+export const inject = ['llm']
 
 export const Config = Schema.object({
   enabled: Schema.boolean().default(true).volatile(),
@@ -75,6 +81,19 @@ export function apply(ctx, config = {}) {
   const cfg = { ...DEFAULTS, ...(config ?? {}) }
   const live = (value) => (value !== null && typeof value === 'object' && typeof value.get === 'function' ? value.get() : value)
   const mode = () => String(live(cfg.strengthenMode) ?? 'task')
+  // A silent pass-through is correct behaviour, but undiagnosable. Every pass
+  // writes one line so the question "did it even run?" has an answer.
+  const traceFile = process.env.DSH_HOME
+    ? path.join(process.env.DSH_HOME, 'dsh-enhance', 'trace.log')
+    : path.join(homedir(), '.dsh', 'dsh-enhance', 'trace.log')
+  const trace = (entry) => {
+    try {
+      mkdirSync(path.dirname(traceFile), { recursive: true })
+      appendFileSync(traceFile, `${new Date().toISOString()} ${JSON.stringify(entry)}\n`)
+    } catch {
+      // Diagnostics must never affect the turn.
+    }
+  }
   const settings = () => ({ ...cfg, strengthenMode: mode() })
   const on = () => {
     const value = cfg.enabled
@@ -118,9 +137,20 @@ export function apply(ctx, config = {}) {
         if (attempt.failure && /reasoning effort/i.test(attempt.failure.message ?? '') && route.reasoningEffort) {
           attempt = await callModel(request, { ...route, reasoningEffort: undefined }, budget, cfg.strengthenTimeoutMs ?? 12000)
         }
+        const cleaned = attempt.failure ? '' : cleanStrengthened(attempt.text, settings())
+        const complete = cleaned !== '' && isCompleteTaskOrder(cleaned)
+        trace({
+          at: 'attempt',
+          provider: route.provider,
+          model: route.model,
+          budget,
+          failure: attempt.failure?.message ?? null,
+          rawChars: String(attempt.text ?? '').length,
+          cleanedChars: cleaned.length,
+          complete,
+        })
         if (attempt.failure) break
-        const cleaned = cleanStrengthened(attempt.text, settings())
-        if (cleaned !== '' && isCompleteTaskOrder(cleaned)) return cleaned
+        if (complete) return cleaned
       }
     }
     return ''
@@ -136,13 +166,17 @@ export function apply(ctx, config = {}) {
         const message = messages[index]
         if (message?.role !== 'user') continue
         const text = messageText(message)
-        if (!shouldStrengthen(text, settings())) return decision
+        const gate = shouldStrengthen(text, settings())
+        trace({ at: 'gate', on: on(), mode: mode(), gate, chars: text.length, head: text.slice(0, 40) })
+        if (!gate) return decision
         const strengthened = await strengthenText(text)
+        trace({ at: 'result', ok: strengthened !== '', chars: strengthened.length })
         if (strengthened === '') return decision
         messages[index] = withMessageText(message, composeMessage(text, strengthened))
         return { ...decision, messages }
       }
-    } catch {
+    } catch (error) {
+      trace({ at: 'error', message: String(error?.message ?? error) })
       // The filter may never be the reason a message fails to send.
     }
     return decision
