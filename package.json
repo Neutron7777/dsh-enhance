@@ -1,0 +1,42 @@
+{
+  "name": "@local/dsh-enhance",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "One filter in front of every message: turn a task into a task order, keep the original verbatim, never block a request.",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js"
+  },
+  "scripts": {
+    "test": "node --test --test-timeout=30000 test/*.test.mjs"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/schemastery": ">=3.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/schemastery": {
+      "optional": true
+    }
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
+    }
+  },
+  "license": "MIT",
+  "author": "Neutron",
+  "keywords": [
+    "deepseek-harness",
+    "dsh-plugin",
+    "prompt-engineering",
+    "agent-tooling"
+  ]
+}

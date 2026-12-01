@@ -1,0 +1,13 @@
+- insert:
+    - id: dsh-enhance
+      name: '@local/dsh-enhance'
+      config:
+        enabled: true
+        strengthen: auto
+        strengthenMode: all
+        chain:
+          - provider: siliconflow
+            model: deepseek-ai/DeepSeek-V4.1-Flash
+            reasoningEffort: low
+          - provider: deepseek-account
+            model: deepseek-flash
