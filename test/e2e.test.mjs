@@ -33,3 +33,17 @@ test('all-mode rewrites even a short acknowledgement, task mode does not', () =>
   assert.equal(shouldStrengthen('好的', { strengthen: 'auto', strengthenMode: 'task' }), false)
   assert.equal(shouldStrengthen('好的', { strengthen: 'auto', strengthenMode: 'all' }), true)
 })
+
+test('empty and punctuation-only input is never rewritten', () => {
+  for (const text of ['', '   ', '\n\n', '。', '！！！', '？？？', '...', '——']) {
+    assert.equal(shouldStrengthen(text, { strengthen: 'auto' }), false, JSON.stringify(text))
+  }
+})
+
+test('a very long task sentence is still accepted but bounded', () => {
+  const long = `帮我重构 ${'这是一个很长的需求描述'.repeat(200)}`
+  assert.ok(long.length > 2000)
+  assert.equal(shouldStrengthen(long, { strengthen: 'auto' }), true)
+  const request = JSON.stringify(buildStrengthenRequest(long, { strengthenMaxChars: 700 }))
+  assert.ok(request.includes('700'), 'the length cap must reach the model request')
+})
