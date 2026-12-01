@@ -20,7 +20,7 @@ export const Config = Schema.object({
   /** `auto` rewrites task-like messages; `off` leaves every message untouched. */
   strengthen: Schema.string().default('auto'),
   /** `task` only rewrites messages that look like orders; `all` rewrites everything. */
-  strengthenMode: Schema.string().default('task'),
+  strengthenMode: Schema.string().default('task').volatile(),
   strengthenMinChars: Schema.number().default(2),
   strengthenMaxChars: Schema.number().default(700),
   strengthenTimeoutMs: Schema.number().default(12000),
@@ -73,6 +73,9 @@ export function apply(ctx, config = {}) {
   // A volatile field arrives as `{ get }`; validating it with Config() would
   // throw, exactly as it did on the first install attempt.
   const cfg = { ...DEFAULTS, ...(config ?? {}) }
+  const live = (value) => (value !== null && typeof value === 'object' && typeof value.get === 'function' ? value.get() : value)
+  const mode = () => String(live(cfg.strengthenMode) ?? 'task')
+  const settings = () => ({ ...cfg, strengthenMode: mode() })
   const on = () => {
     const value = cfg.enabled
     if (value !== null && typeof value === 'object' && typeof value.get === 'function') return value.get() !== false
@@ -108,7 +111,7 @@ export function apply(ctx, config = {}) {
 
   /** One pass. Any failure returns '' and the original message goes through. */
   async function strengthenText(text) {
-    const request = buildStrengthenRequest(text, cfg)
+    const request = buildStrengthenRequest(text, settings())
     for (const route of chain()) {
       for (const budget of [700, 1200]) {
         let attempt = await callModel(request, route, budget, cfg.strengthenTimeoutMs ?? 12000)
@@ -116,7 +119,7 @@ export function apply(ctx, config = {}) {
           attempt = await callModel(request, { ...route, reasoningEffort: undefined }, budget, cfg.strengthenTimeoutMs ?? 12000)
         }
         if (attempt.failure) break
-        const cleaned = cleanStrengthened(attempt.text, cfg)
+        const cleaned = cleanStrengthened(attempt.text, settings())
         if (cleaned !== '' && isCompleteTaskOrder(cleaned)) return cleaned
       }
     }
@@ -133,7 +136,7 @@ export function apply(ctx, config = {}) {
         const message = messages[index]
         if (message?.role !== 'user') continue
         const text = messageText(message)
-        if (!shouldStrengthen(text, cfg)) return decision
+        if (!shouldStrengthen(text, settings())) return decision
         const strengthened = await strengthenText(text)
         if (strengthened === '') return decision
         messages[index] = withMessageText(message, composeMessage(text, strengthened))
